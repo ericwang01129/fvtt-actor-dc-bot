@@ -1,0 +1,16 @@
+{
+  "name": "fvtt-actor-dc-bot",
+  "version": "0.1.0",
+  "description": "Discord bot that reads Foundry VTT actor data and renders / speaks as characters",
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "node main.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "discord.js": "^14.16.0"
+  }
+}

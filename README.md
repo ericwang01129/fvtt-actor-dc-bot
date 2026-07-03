@@ -27,7 +27,13 @@ npm install
 
 ## 設定 `settings.cfg`
 
-根目錄的 `settings.cfg` 採 `KEY=VALUE` 格式（`#` 開頭為註解）：
+先複製範本再填入你的值：
+
+```bash
+cp settings.cfg.example settings.cfg
+```
+
+`settings.cfg` 採 `KEY=VALUE` 格式（`#` 開頭為註解），且已列入 `.gitignore`：
 
 | 欄位 | 必填 | 說明 |
 | --- | --- | --- |

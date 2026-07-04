@@ -12,9 +12,11 @@
 //   2. handleRollInteraction() — on click/select, re-fetch the actor, roll, and
 //      post the result via the character's webhook.
 //
-// Component identity is stateless: everything needed is encoded in the custom_id
-// as  DR <US> type <US> characterName <US> key  (US = unit separator). For select
-// menus the chosen item id arrives in interaction.values instead of `key`.
+// Component identity is encoded in the custom_id as
+//   DR <US> type <US> contextId <US> key   (US = unit separator)
+// where contextId points at an in-memory {url, name} entry (see context store
+// below). For select menus the chosen item id arrives in interaction.values
+// instead of `key`.
 
 import {
   ButtonBuilder,
@@ -49,16 +51,41 @@ const SEP = String.fromCharCode(0x1f); // ASCII unit separator; never appears in
 const PREFIX = 'DR';
 const TYPE = { ABILITY: 'a', SKILL: 'k', WEAPON: 'w', SPELL: 's' };
 
-function encodeId(type, charName, key) {
-  return [PREFIX, type, charName, key].join(SEP);
+// --- context store ----------------------------------------------------------
+//
+// A custom_id caps at 100 chars, which an FVTT url would blow past. Instead we
+// keep {url, name} in memory keyed by a short id and put only that id in the
+// custom_id. Bounded to the most recent cards; older entries are evicted (their
+// buttons then report "expired"). Cleared on restart.
+
+const CONTEXTS = new Map();
+let contextSeq = 0;
+const MAX_CONTEXTS = 500;
+
+/** Store a card's {url, name} and return a short id to embed in custom_ids. */
+function putContext(url, name) {
+  const id = (contextSeq++).toString(36);
+  CONTEXTS.set(id, { url, name });
+  while (CONTEXTS.size > MAX_CONTEXTS) {
+    CONTEXTS.delete(CONTEXTS.keys().next().value); // evict oldest
+  }
+  return id;
 }
 
-/** Parse a roll-button custom_id, or return null if it is not one of ours. */
+function getContext(id) {
+  return CONTEXTS.get(id) ?? null;
+}
+
+function encodeId(type, contextId, key) {
+  return [PREFIX, type, contextId, key].join(SEP);
+}
+
+/** Parse a roll component's custom_id, or return null if it is not ours. */
 export function decodeId(customId) {
   if (typeof customId !== 'string' || !customId.startsWith(PREFIX + SEP)) return null;
-  const [prefix, type, charName, key] = customId.split(SEP);
+  const [prefix, type, contextId, key] = customId.split(SEP);
   if (prefix !== PREFIX) return null;
-  return { type, charName, key };
+  return { type, contextId, key };
 }
 
 // Short zh labels for ability buttons.
@@ -93,18 +120,17 @@ function toRow(buttons) {
 
 // --- component building -----------------------------------------------------
 
-function abilityButtons(actor) {
-  const name = actor?.name ?? '';
+function abilityButtons(actor, contextId) {
   return ABILITY_ORDER.map((key) =>
     new ButtonBuilder()
-      .setCustomId(encodeId(TYPE.ABILITY, name, key))
+      .setCustomId(encodeId(TYPE.ABILITY, contextId, key))
       .setLabel(ABILITY_BTN[key] ?? key)
       .setStyle(ButtonStyle.Primary),
   );
 }
 
 /** Skill dropdown: pick a skill to roll a 1d20 check with its modifier. */
-function skillSelectRow(actor) {
+function skillSelectRow(actor, contextId) {
   const skills = listSkills(actor);
   if (!skills.length) return null;
 
@@ -116,7 +142,7 @@ function skillSelectRow(actor) {
   }));
 
   const menu = new StringSelectMenuBuilder()
-    .setCustomId(encodeId(TYPE.SKILL, actor?.name ?? '', ''))
+    .setCustomId(encodeId(TYPE.SKILL, contextId, ''))
     .setPlaceholder('選擇技能…')
     .addOptions(options);
 
@@ -124,7 +150,7 @@ function skillSelectRow(actor) {
 }
 
 /** Weapon dropdown: pick a weapon to roll its attack + damage. */
-function weaponSelectRow(actor) {
+function weaponSelectRow(actor, contextId) {
   const weapons = weaponItems(actor);
   if (!weapons.length) return null;
 
@@ -139,7 +165,7 @@ function weaponSelectRow(actor) {
   });
 
   const menu = new StringSelectMenuBuilder()
-    .setCustomId(encodeId(TYPE.WEAPON, actor?.name ?? '', ''))
+    .setCustomId(encodeId(TYPE.WEAPON, contextId, ''))
     .setPlaceholder('選擇武器…')
     .addOptions(options);
 
@@ -147,7 +173,7 @@ function weaponSelectRow(actor) {
 }
 
 /** Spell dropdown: options tagged with spell level; pick one to cast/roll. */
-function spellSelectRow(actor) {
+function spellSelectRow(actor, contextId) {
   const spells = activeSpellItems(actor);
   if (!spells.length) return null;
 
@@ -161,7 +187,7 @@ function spellSelectRow(actor) {
   });
 
   const menu = new StringSelectMenuBuilder()
-    .setCustomId(encodeId(TYPE.SPELL, actor?.name ?? '', ''))
+    .setCustomId(encodeId(TYPE.SPELL, contextId, ''))
     .setPlaceholder('選擇法術…')
     .addOptions(options);
 
@@ -170,21 +196,23 @@ function spellSelectRow(actor) {
 
 /**
  * Build all roll components for a character card, to attach to the SAME message
- * as the embed. Returns at most 5 ActionRows (2 ability + 1 weapon + 1 spell).
+ * as the embed. Returns at most 5 ActionRows (2 ability + skill + weapon + spell).
  *
  * @param {object} actor raw actor JSON
+ * @param {string} url FVTT url, stored so clicks can re-fetch the actor
  * @returns {ActionRowBuilder[]}
  */
-export function buildRollComponents(actor) {
-  const rows = chunk(abilityButtons(actor), 3).map(toRow);
+export function buildRollComponents(actor, url) {
+  const contextId = putContext(url, actor?.name ?? '');
+  const rows = chunk(abilityButtons(actor, contextId), 3).map(toRow);
 
-  const skillRow = skillSelectRow(actor);
+  const skillRow = skillSelectRow(actor, contextId);
   if (skillRow) rows.push(skillRow);
 
-  const weaponRow = weaponSelectRow(actor);
+  const weaponRow = weaponSelectRow(actor, contextId);
   if (weaponRow) rows.push(weaponRow);
 
-  const spellRow = spellSelectRow(actor);
+  const spellRow = spellSelectRow(actor, contextId);
   if (spellRow) rows.push(spellRow);
 
   return rows;
@@ -291,19 +319,28 @@ export async function handleRollInteraction(interaction, ctx) {
   // Acknowledge without altering the card; the roll appears as a webhook post.
   await interaction.deferUpdate();
 
+  const context = getContext(decoded.contextId);
+  if (!context) {
+    await interaction.followUp({
+      content: '此角色卡已過期（機器人可能重啟過），請重新執行 /fvtt-view。',
+      ephemeral: true,
+    });
+    return;
+  }
+
   let actor;
   try {
-    actor = await getActorByName(decoded.charName);
+    actor = await getActorByName(context.url, context.name);
   } catch (err) {
     await interaction.followUp({ content: `讀取角色資料失敗：${err.message}`, ephemeral: true });
     return;
   }
   if (!actor) {
-    await interaction.followUp({ content: `找不到角色「${decoded.charName}」。`, ephemeral: true });
+    await interaction.followUp({ content: `找不到角色「${context.name}」。`, ephemeral: true });
     return;
   }
 
-  const name = actor?.name ?? decoded.charName;
+  const name = actor?.name ?? context.name;
   // For select menus the chosen item id is in interaction.values; buttons carry
   // their key in the custom_id.
   const selectedId = interaction.values?.[0];
@@ -327,7 +364,7 @@ export async function handleRollInteraction(interaction, ctx) {
       return;
     }
 
-    await speakAs(interaction.channel, ctx.client, ctx.config, name, payload);
+    await speakAs(interaction.channel, ctx.client, ctx.config, context.url, name, payload);
   } catch (err) {
     await interaction.followUp({ content: `擲骰失敗：${err.message}`, ephemeral: true });
   }

@@ -8,8 +8,10 @@
 
 | 指令 | 說明 |
 | --- | --- |
-| `/fvtt-view "角色名稱"` | 讀取角色資料，解析並排版成 **Embed 角色卡** 輸出。 |
-| `/fvtt-say "角色名稱" "訊息"` | 以 **webhook（tupper-box 式）**，用角色名稱＋頭像在當前頻道發言。 |
+| `/fvtt-view "fvtt連結" "角色名稱"` | 從指定 FVTT 連結讀取角色資料，解析並排版成 **Embed 角色卡** 輸出。 |
+| `/fvtt-say "fvtt連結" "角色名稱" "訊息"` | 以 **webhook（tupper-box 式）**，用角色名稱＋頭像在當前頻道發言。 |
+
+> 兩個指令的第一個欄位都是 **fvtt連結**，會原封不動傳入下方兩個接口的 `url` 參數，供你決定要如何連線／定位角色。
 
 ## 需求
 
@@ -45,12 +47,30 @@ cp settings.cfg.example settings.cfg
 
 > `settings.cfg` 已列入 `.gitignore`，請勿將真實 token 提交到版本庫。
 
-## 需自行實作的接口
+## 設定 `login-config.json`（FVTT 登入）
 
-與 FVTT 的實際連線刻意留白，請填入以下兩個檔案的函數本體（契約寫在檔案註解中）：
+角色資料透過無頭瀏覽器登入 Foundry 取得。先複製範本再填入帳密：
 
-- [`app/fvttInterface.js`](app/fvttInterface.js) — `getActorByName(name)`：依角色名稱回傳**原始 actor JSON 物件**（找不到回 `null`）。
-- [`app/fvttImageInterface.js`](app/fvttImageInterface.js) — `getActorImage(name)`：依角色名稱回傳**圖片檔**（`Buffer`、本機路徑字串，或 `{ data, name }`；無圖回 `null`）。此圖會由 [`app/avatarManager.js`](app/avatarManager.js) 上傳到 Discord 作為 `/fvtt-say` 的頭像。
+```bash
+cp login-config.example.json login-config.json
+```
+
+格式為陣列，每筆 `{ url, token, username, password }`：
+
+- `url`：Foundry 網址；`"default"` 為找不到對應 url 時使用的預設登入。
+- `username`：Foundry 的**使用者名稱**（登入頁下拉選單顯示的名稱，如 `GM`）。
+- `password`：該使用者密碼。
+- `token`：留空即可，登入成功後由程式自動寫入。
+
+> `login-config.json` 含明文帳密，已列入 `.gitignore`，請勿提交。
+>
+> 需要系統 Chromium 相依函式庫；Ubuntu 可執行：
+> `sudo apt-get install -y libasound2 libatk1.0-0 libatk-bridge2.0-0 libatspi2.0-0 libcairo2 libcups2 libgbm1 libpango-1.0-0 libxcomposite1 libxdamage1 libxfixes3 libxkbcommon0 libxrandr2`
+
+## 接口
+
+- [`app/fvttInterface.js`](app/fvttInterface.js) — `getActorByName(url, name)`：**已實作**。透過 [`app/fvtt-api/`](app/fvtt-api) 的無頭瀏覽器登入 Foundry、以 console 命令讀取角色 JSON，並自動處理 token 重用與過期重登。
+- [`app/fvttImageInterface.js`](app/fvttImageInterface.js) — `getActorImage(url, name)`：**尚待實作**。依 FVTT 連結與角色名稱回傳**圖片檔**（`Buffer`、本機路徑字串，或 `{ data, name }`；無圖回 `null`）。此圖會由 [`app/avatarManager.js`](app/avatarManager.js) 上傳到 Discord 作為 `/fvtt-say` 的頭像。
 
 ## 執行
 

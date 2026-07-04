@@ -1,5 +1,6 @@
-// /fvtt-view "角色名稱"
-// Read the actor, render a system-appropriate embed, and reply with it.
+// /fvtt-view "fvtt連結" "角色名稱"
+// Read the actor from the given FVTT url, render a system-appropriate embed,
+// and reply with it.
 
 import { getActorByName } from '../fvttInterface.js';
 import { renderCard } from '../cards/index.js';
@@ -9,7 +10,10 @@ import { buildRollComponents } from '../rollActions.js';
 export const meta = {
   name: 'fvtt-view',
   description: '讀取 FVTT 角色資料並輸出角色卡',
-  option: { name: '角色名稱', description: '要查看的角色名稱', required: true },
+  options: [
+    { name: 'fvtt連結', description: 'FVTT 連結 / 來源', required: true },
+    { name: '角色名稱', description: '要查看的角色名稱', required: true },
+  ],
 };
 
 /**
@@ -17,13 +21,14 @@ export const meta = {
  * @param {{ client: import('discord.js').Client, config: Record<string,string> }} ctx
  */
 export async function execute(interaction, ctx) {
-  const name = interaction.options.getString(meta.option.name, true);
+  const url = interaction.options.getString('fvtt連結', true);
+  const name = interaction.options.getString('角色名稱', true);
 
   await interaction.deferReply();
 
   let actor;
   try {
-    actor = await getActorByName(name);
+    actor = await getActorByName(url, name);
   } catch (err) {
     await interaction.editReply(`讀取角色資料時發生錯誤：${err.message}`);
     return;
@@ -36,8 +41,9 @@ export async function execute(interaction, ctx) {
 
   const embed = renderCard(actor, { fvttBaseUrl: ctx.config.FVTT_BASE_URL });
 
-  // Roll controls (ability buttons + weapon/spell selects) attach to the same
-  // message, directly below the embed.
-  const components = buildRollComponents(actor);
+  // Roll controls (ability buttons + skill/weapon/spell selects) attach to the
+  // same message, directly below the embed. The FVTT url is carried with them
+  // so button/select clicks can re-fetch the actor.
+  const components = buildRollComponents(actor, url);
   await interaction.editReply({ embeds: [embed], components });
 }

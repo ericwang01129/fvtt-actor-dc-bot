@@ -39,13 +39,14 @@ export async function getCharacterWebhook(channel, client) {
  * @param {import('discord.js').GuildTextBasedChannel} channel
  * @param {import('discord.js').Client} client
  * @param {Record<string,string>} config
+ * @param {string} url FVTT url / source (passed to the image interface)
  * @param {string} name character display name (webhook username)
  * @param {{ content?: string, embeds?: any[] }} payload
  * @returns {Promise<import('discord.js').Message>}
  */
-export async function speakAs(channel, client, config, name, payload) {
+export async function speakAs(channel, client, config, url, name, payload) {
   const { webhook, threadId } = await getCharacterWebhook(channel, client);
-  const avatarURL = await resolveAvatarURL(client, config, name);
+  const avatarURL = await resolveAvatarURL(client, config, url, name);
   return webhook.send({
     username: name,
     avatarURL: avatarURL ?? undefined,

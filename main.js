@@ -8,10 +8,16 @@ import {
   SlashCommandBuilder,
 } from 'discord.js';
 
+import { createRequire } from 'node:module';
+
 import { loadConfig } from './app/config.js';
 import * as fvttView from './app/commands/fvttView.js';
 import * as fvttSay from './app/commands/fvttSay.js';
 import { handleRollInteraction } from './app/rollActions.js';
+
+// session-manager is CommonJS; bridge it for the shutdown hook.
+const require = createRequire(import.meta.url);
+const sessions = require('./app/fvtt-api/session-manager.js');
 
 // Registry of command modules. Add new commands here.
 const COMMANDS = [fvttView, fvttSay];
@@ -103,6 +109,16 @@ async function main() {
       }
     }
   });
+
+  // Close any headless FVTT browsers before exiting so they don't leak.
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, async () => {
+      console.log(`\n${signal} received, shutting down…`);
+      await sessions.forceShutdownAll().catch(() => {});
+      client.destroy();
+      process.exit(0);
+    });
+  }
 
   await client.login(config.DISCORD_TOKEN);
 }

@@ -1,3 +1,4 @@
 node_modules/
 settings.cfg
+login-config.json
 *.log

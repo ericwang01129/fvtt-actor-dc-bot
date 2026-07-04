@@ -1,4 +1,4 @@
-// /fvtt-say "角色名稱" "訊息"
+// /fvtt-say "fvtt連結" "角色名稱" "訊息"
 // Speak in the current channel AS the character, tupper-box style, using a
 // webhook with the character's name and portrait as the avatar.
 
@@ -10,6 +10,7 @@ export const meta = {
   name: 'fvtt-say',
   description: '以角色的身分在此頻道發言',
   options: [
+    { name: 'fvtt連結', description: 'FVTT 連結 / 來源', required: true },
     { name: '角色名稱', description: '要以其身分發言的角色名稱', required: true },
     { name: '訊息', description: '要發送的訊息內容', required: true },
   ],
@@ -20,6 +21,7 @@ export const meta = {
  * @param {{ client: import('discord.js').Client, config: Record<string,string> }} ctx
  */
 export async function execute(interaction, ctx) {
+  const url = interaction.options.getString('fvtt連結', true);
   const name = interaction.options.getString('角色名稱', true);
   const message = interaction.options.getString('訊息', true);
 
@@ -28,7 +30,7 @@ export async function execute(interaction, ctx) {
 
   let actor;
   try {
-    actor = await getActorByName(name);
+    actor = await getActorByName(url, name);
   } catch (err) {
     await interaction.editReply(`讀取角色資料時發生錯誤：${err.message}`);
     return;
@@ -42,7 +44,7 @@ export async function execute(interaction, ctx) {
   const displayName = actor?.name ?? name;
 
   try {
-    await speakAs(interaction.channel, ctx.client, ctx.config, displayName, { content: message });
+    await speakAs(interaction.channel, ctx.client, ctx.config, url, displayName, { content: message });
   } catch (err) {
     await interaction.editReply(`發言失敗：${err.message}`);
     return;

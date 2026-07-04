@@ -8,10 +8,11 @@
 // cdn.discordapp.com URL, which becomes the webhook avatar for /fvtt-say.
 
 /**
- * Fetch the character portrait image.
+ * Fetch the character portrait image from a given FVTT source.
  *
  * Contract:
- *   - Input:  the character name.
+ *   - Input:  `url` is the FVTT url typed by the user; `name` is the character
+ *             name.
  *   - Output: an image the bot can upload to Discord. Return either:
  *       * a Buffer of the image bytes, or
  *       * a string local file path to the image,
@@ -20,10 +21,11 @@
  *     `name` is the desired filename (with extension). A bare Buffer/path/null
  *     is also accepted.
  *
+ * @param {string} url FVTT url / source provided by the user
  * @param {string} name character name to look up
  * @returns {Promise<Buffer|string|{data: Buffer|string, name?: string}|null>}
  */
-export async function getActorImage(name) {
+export async function getActorImage(url, name) {
   // TODO: implemented by the user; output is an img file, uploaded by avatarManager.
   throw new Error('getActorImage not implemented');
 }

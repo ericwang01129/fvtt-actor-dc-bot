@@ -64,12 +64,13 @@ async function isUrlReachable(url) {
  *
  * @param {import('discord.js').Client} client logged-in Discord client
  * @param {Record<string,string>} config loaded settings
+ * @param {string} url FVTT url / source provided by the user
  * @param {string} name character name
  * @returns {Promise<string|null>}
  */
-export async function resolveAvatarURL(client, config, name) {
+export async function resolveAvatarURL(client, config, url, name) {
   try {
-    const raw = await getActorImage(name);
+    const raw = await getActorImage(url, name);
     const input = toAttachmentInput(raw);
     if (!input) return null;
 

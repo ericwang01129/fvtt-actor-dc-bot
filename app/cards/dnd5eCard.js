@@ -23,21 +23,6 @@ import {
 const CARD_COLOR = 0xa41e22;
 
 /**
- * Build a full image URL from the actor's (relative, URL-encoded) img path.
- * Returns null when there is no image or no base URL to resolve against.
- */
-function resolveImageUrl(actor, fvttBaseUrl) {
-  const img = actor?.img;
-  if (!img) return null;
-  // Already absolute?
-  if (/^https?:\/\//i.test(img)) return img;
-  if (!fvttBaseUrl) return null;
-  const base = fvttBaseUrl.endsWith('/') ? fvttBaseUrl : `${fvttBaseUrl}/`;
-  // Actor img paths are URL-encoded; keep them as-is so the URL stays valid.
-  return base + img.replace(/^\/+/, '');
-}
-
-/**
  * Render the six ability scores as a single field block. Each line notes whether
  * the ability has a saving-throw proficiency.
  */
@@ -56,7 +41,7 @@ function abilitiesField(actor) {
  * Render a D&D 5e actor into a Discord embed.
  *
  * @param {object} actor raw actor JSON
- * @param {{ fvttBaseUrl?: string }} [opts]
+ * @param {{ imageUrl?: string }} [opts] imageUrl: character portrait shown at the card's end
  * @returns {EmbedBuilder}
  */
 export function renderDnd5eCard(actor, opts = {}) {
@@ -92,9 +77,6 @@ export function renderDnd5eCard(actor, opts = {}) {
     .setTitle(title)
     .setFooter({ text: `dnd5e${level ? ` · 等級 ${level}` : ''}` });
 
-  const thumb = resolveImageUrl(actor, opts.fvttBaseUrl);
-  if (thumb) embed.setThumbnail(thumb);
-
   // --- Field layout (edit / reorder these to change the card) ---
   embed.addFields(
     { name: '職業', value: classSummary(actor), inline: true },
@@ -108,6 +90,9 @@ export function renderDnd5eCard(actor, opts = {}) {
     { name: '特殊感官', value: senseText, inline: false },
     { name: '語言', value: langText, inline: false },
   );
+
+  // Character portrait at the end of the card (URL built by the caller).
+  if (opts.imageUrl) embed.setImage(opts.imageUrl);
 
   return embed;
 }

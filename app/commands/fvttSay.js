@@ -44,7 +44,7 @@ export async function execute(interaction, ctx) {
   const displayName = actor?.name ?? name;
 
   try {
-    await speakAs(interaction.channel, ctx.client, ctx.config, url, displayName, { content: message });
+    await speakAs(interaction.channel, ctx.client, url, actor, { content: message });
   } catch (err) {
     await interaction.editReply(`發言失敗：${err.message}`);
     return;

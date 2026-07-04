@@ -17,7 +17,7 @@ const RENDERERS = {
  * Render an actor into a Discord embed, dispatching by detected system.
  *
  * @param {object} actor raw actor JSON
- * @param {{ fvttBaseUrl?: string }} [opts]
+ * @param {{ imageUrl?: string }} [opts]
  * @returns {import('discord.js').EmbedBuilder}
  */
 export function renderCard(actor, opts = {}) {

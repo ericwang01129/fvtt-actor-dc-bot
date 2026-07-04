@@ -42,8 +42,6 @@ cp settings.cfg.example settings.cfg
 | `DISCORD_TOKEN` | ✅ | Bot token。 |
 | `CLIENT_ID` | ✅ | 應用程式 (client) id。 |
 | `GUILD_ID` |  | 有值→指令註冊到該伺服器（即時生效）；留空→全域註冊（最長約 1 小時生效）。 |
-| `FVTT_BASE_URL` |  | 解析角色圖片相對路徑用的基底網址，例如 `http://localhost:30000/`。 |
-| `ASSET_CHANNEL_ID` |  | `/fvtt-say` 上傳頭像圖片以取得 `cdn.discordapp.com` 連結的頻道 id。 |
 
 > `settings.cfg` 已列入 `.gitignore`，請勿將真實 token 提交到版本庫。
 
@@ -70,7 +68,8 @@ cp login-config.example.json login-config.json
 ## 接口
 
 - [`app/fvttInterface.js`](app/fvttInterface.js) — `getActorByName(url, name)`：**已實作**。透過 [`app/fvtt-api/`](app/fvtt-api) 的無頭瀏覽器登入 Foundry、以 console 命令讀取角色 JSON，並自動處理 token 重用與過期重登。
-- [`app/fvttImageInterface.js`](app/fvttImageInterface.js) — `getActorImage(url, name)`：**尚待實作**。依 FVTT 連結與角色名稱回傳**圖片檔**（`Buffer`、本機路徑字串，或 `{ data, name }`；無圖回 `null`）。此圖會由 [`app/avatarManager.js`](app/avatarManager.js) 上傳到 Discord 作為 `/fvtt-say` 的頭像。
+
+角色圖片（角色卡與 `/fvtt-say` 頭像）不另外實作接口，直接以 **FVTT 網址 origin ＋ 角色 `img` 相對路徑** 組出網址（例：`http://trpg.asuscomm.com:30000/下載%20(3).png`）。
 
 ## 執行
 
@@ -91,10 +90,10 @@ npm start
 ├── ref/                  # 範例角色 JSON（dnd5e）
 └── app/
     ├── config.js             # 解析 settings.cfg
-    ├── fvttInterface.js      # 【接口】讀取角色 JSON（自行實作）
-    ├── fvttImageInterface.js # 【接口】讀取角色圖片（自行實作）
+    ├── fvttInterface.js      # 讀取角色 JSON（headless 登入 + console 取得）
+    ├── fvtt-api/             # 無頭瀏覽器登入與 console 執行（CommonJS）
+    ├── webhook.js            # 以角色身分發言 + 由 url 組角色圖片網址
     ├── systemDetector.js     # 判斷角色屬於哪個遊戲系統
-    ├── avatarManager.js      # 上傳頭像取 CDN 連結、驗證、fallback
     ├── dnd5eHelpers.js       # dnd5e 共通計算（能力修正、等級、熟練加值…）
     ├── cards/
     │   ├── index.js          # renderCard()：依系統分派渲染器（擴充點）

@@ -4,10 +4,29 @@
 // messages / roll results under its own name and avatar. Centralised here to
 // avoid duplicating the webhook lookup and avatar resolution.
 
-import { resolveAvatarURL } from './avatarManager.js';
-
 // Name given to webhooks this bot creates, so we can find and reuse them.
 const WEBHOOK_NAME = 'fvtt-actor-bot';
+
+/**
+ * Build the character's avatar URL from the FVTT url + the actor's (relative)
+ * img path, e.g. http://host:30000/下載%20(3).png. Returns null when there is no
+ * image, or when the FVTT url can't be parsed.
+ *
+ * @param {string} fvttUrl the FVTT url the user supplied (any path; only its origin is used)
+ * @param {object} actor raw actor JSON (uses actor.img)
+ * @returns {string|null}
+ */
+export function actorImageUrl(fvttUrl, actor) {
+  const img = actor?.img;
+  if (!img) return null;
+  if (/^https?:\/\//i.test(img)) return img; // already absolute
+  try {
+    const origin = new URL(fvttUrl).origin; // e.g. http://trpg.asuscomm.com:30000
+    return `${origin}/${String(img).replace(/^\/+/, '')}`;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Get (or create) a bot-owned webhook for a channel. Threads are handled by
@@ -34,21 +53,21 @@ export async function getCharacterWebhook(channel, client) {
 }
 
 /**
- * Post a message in `channel` as the given character (name + resolved avatar).
+ * Post a message in `channel` as the given character. The webhook username is
+ * the actor's name and the avatar is built from `url` + the actor's img path.
  *
  * @param {import('discord.js').GuildTextBasedChannel} channel
  * @param {import('discord.js').Client} client
- * @param {Record<string,string>} config
- * @param {string} url FVTT url / source (passed to the image interface)
- * @param {string} name character display name (webhook username)
+ * @param {string} url FVTT url the user supplied (origin used for the avatar)
+ * @param {object} actor raw actor JSON (provides the name and img)
  * @param {{ content?: string, embeds?: any[] }} payload
  * @returns {Promise<import('discord.js').Message>}
  */
-export async function speakAs(channel, client, config, url, name, payload) {
+export async function speakAs(channel, client, url, actor, payload) {
   const { webhook, threadId } = await getCharacterWebhook(channel, client);
-  const avatarURL = await resolveAvatarURL(client, config, url, name);
+  const avatarURL = actorImageUrl(url, actor);
   return webhook.send({
-    username: name,
+    username: actor?.name ?? '?',
     avatarURL: avatarURL ?? undefined,
     threadId,
     ...payload,

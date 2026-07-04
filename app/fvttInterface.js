@@ -4,13 +4,15 @@
 // browser (see app/fvtt-api/fvtt-client.js). Flow for getActorByName(url, name):
 //
 //   1. Look up `url` in login-config.json.
-//   2. If a token is recorded AND its live session still exists -> reuse it.
-//   3. Otherwise log in with that entry's credentials.
-//   4. If the url isn't recorded -> use the "default" entry's credentials.
-//   5. After login, persist the token back to login-config.json.
-//   6. Run a console command in the game to read the named actor's JSON.
-//   7. If that fails (token/session likely expired) -> re-login once and retry.
-//   8. If it still fails -> throw.
+//   2. Detect whether the recorded session is still valid (page open + game
+//      world `ready`). If valid -> reuse it.
+//   3. Otherwise log in: credentials come from the url's entry, or the "default"
+//      entry when the url isn't recorded.
+//   4. The login flow waits until the world has finished loading (game ready)
+//      before returning, then persists the token back to login-config.json.
+//   5. Run a console command in the game to read the named actor's JSON.
+//      (No failure-retry: validity is checked up front, so a re-login only
+//      happens when the session is actually invalid.)
 //
 // The fvtt-api/*.js files are CommonJS; bridge them into this ESM module.
 
@@ -84,31 +86,41 @@ const sha256 = (s) => createHash('sha256').update(String(s ?? '')).digest('hex')
 // Per-url mutex so concurrent requests don't launch duplicate browsers.
 const loginLocks = new Map();
 
-/** Reuse a live session for `url`, or log in fresh. Returns { token, page }. */
-async function acquireSession(url, forceLogin) {
-  const config = readConfig();
-  const entry = findEntry(config, url);
+// Expression that is truthy only once the Foundry game world is fully ready.
+const GAME_READY_EXPR = 'window.game && window.game.ready === true';
+// How long to wait for a freshly-logged-in world to finish loading.
+const READY_TIMEOUT_MS = 60000;
 
-  // Reuse a recorded token only if its in-memory session is still alive.
-  if (!forceLogin && entry?.token) {
-    const tokenData = sessions.getTokenData(entry.token);
-    const instance = sessions.getInstance(url);
-    if (tokenData && instance?.page) {
-      return { token: entry.token, page: instance.page };
-    }
+/**
+ * Is this page a live, fully-loaded FVTT session? True only when the page is
+ * still open and the game world has reached the `ready` state.
+ */
+async function isSessionReady(page) {
+  if (!page || (typeof page.isClosed === 'function' && page.isClosed())) return false;
+  try {
+    return (await page.evaluate(GAME_READY_EXPR)) === true;
+  } catch {
+    // Page dead / navigating / no globals -> not usable.
+    return false;
   }
+}
 
-  const creds = resolveCreds(config, url);
-  if (!creds) {
-    throw new Error(`login-config.json 中找不到「${url}」或 default 的登入設定。`);
-  }
-
-  // Drop the stale token/browser before re-logging in.
-  if (forceLogin && entry?.token) {
-    await sessions.deleteToken(entry.token);
-  }
-
+/**
+ * Log in fresh and wait until the world has finished loading before returning,
+ * so callers can immediately run console commands.
+ * @returns {Promise<{ token: string, page: import('puppeteer').Page }>}
+ */
+async function login(url, creds) {
   const { browser, page } = await launchBrowser(url, creds.username, creds.password);
+
+  // Wait for the session to finish loading (game ready) before continuing.
+  try {
+    await page.waitForFunction(GAME_READY_EXPR, { timeout: READY_TIMEOUT_MS });
+  } catch (err) {
+    await browser.close().catch(() => {});
+    throw new Error(`登入後等待世界載入逾時（${READY_TIMEOUT_MS / 1000}s）：${err.message}`);
+  }
+
   const token = randomUUID();
   sessions.setBrowserInstance(url, browser, page, sha256(creds.password));
   sessions.addToken(token, url, creds.username);
@@ -117,10 +129,38 @@ async function acquireSession(url, forceLogin) {
   return { token, page };
 }
 
-/** Serialize acquireSession per url via a simple promise-chained mutex. */
-function ensureSession(url, forceLogin) {
+/**
+ * Get a usable session for `url`: first check whether the recorded session is
+ * still valid; only log in again when it isn't.
+ * @returns {Promise<{ token: string, page: import('puppeteer').Page }>}
+ */
+async function getSession(url) {
+  const config = readConfig();
+  const entry = findEntry(config, url);
+
+  // 1. Detect whether the existing session is still valid.
+  if (entry?.token) {
+    const tokenData = sessions.getTokenData(entry.token);
+    const instance = sessions.getInstance(url);
+    if (tokenData && instance?.page && (await isSessionReady(instance.page))) {
+      return { token: entry.token, page: instance.page };
+    }
+    // Invalid -> drop the stale token/browser before re-logging in.
+    await sessions.deleteToken(entry.token);
+  }
+
+  // 2. Not valid -> log in again.
+  const creds = resolveCreds(config, url);
+  if (!creds) {
+    throw new Error(`login-config.json 中找不到「${url}」或 default 的登入設定。`);
+  }
+  return login(url, creds);
+}
+
+/** Serialize getSession per url via a simple promise-chained mutex. */
+function ensureSession(url) {
   const prev = loginLocks.get(url) ?? Promise.resolve();
-  const next = prev.catch(() => {}).then(() => acquireSession(url, forceLogin));
+  const next = prev.catch(() => {}).then(() => getSession(url));
   // Keep the chain alive but don't leak rejections into the next waiter.
   loginLocks.set(url, next.catch(() => {}));
   return next;
@@ -130,8 +170,7 @@ function ensureSession(url, forceLogin) {
 
 /**
  * Run the console command that returns the named actor's source JSON.
- * Throws on a session/eval failure (so the caller can retry); returns null when
- * the actor simply doesn't exist.
+ * Throws on an eval failure; returns null when the actor simply doesn't exist.
  */
 async function runGetActor(page, name) {
   const cmd = `game.actors.getName(${JSON.stringify(name)})?.toObject() ?? null`;
@@ -150,12 +189,6 @@ async function runGetActor(page, name) {
  * @returns {Promise<object|null>} raw actor JSON object, or null if not found
  */
 export async function getActorByName(url, name) {
-  let session = await ensureSession(url, false);
-  try {
-    return await runGetActor(session.page, name);
-  } catch {
-    // Console command failed -> token/session likely expired: re-login and retry once.
-    session = await ensureSession(url, true);
-    return await runGetActor(session.page, name);
-  }
+  const session = await ensureSession(url);
+  return runGetActor(session.page, name);
 }

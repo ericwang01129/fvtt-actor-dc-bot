@@ -340,7 +340,6 @@ export async function handleRollInteraction(interaction, ctx) {
     return;
   }
 
-  const name = actor?.name ?? context.name;
   // For select menus the chosen item id is in interaction.values; buttons carry
   // their key in the custom_id.
   const selectedId = interaction.values?.[0];
@@ -364,7 +363,7 @@ export async function handleRollInteraction(interaction, ctx) {
       return;
     }
 
-    await speakAs(interaction.channel, ctx.client, ctx.config, context.url, name, payload);
+    await speakAs(interaction.channel, ctx.client, context.url, actor, payload);
   } catch (err) {
     await interaction.followUp({ content: `擲骰失敗：${err.message}`, ephemeral: true });
   }

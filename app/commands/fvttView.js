@@ -5,6 +5,7 @@
 import { getActorByName } from '../fvttInterface.js';
 import { renderCard } from '../cards/index.js';
 import { buildRollComponents } from '../rollActions.js';
+import { actorImageUrl } from '../webhook.js';
 
 /** Slash command metadata consumed by main.js when registering commands. */
 export const meta = {
@@ -39,7 +40,9 @@ export async function execute(interaction, ctx) {
     return;
   }
 
-  const embed = renderCard(actor, { fvttBaseUrl: ctx.config.FVTT_BASE_URL });
+  // Portrait URL = FVTT url origin + the actor's img path (same as the webhook avatar).
+  const imageUrl = actorImageUrl(url, actor);
+  const embed = renderCard(actor, { imageUrl });
 
   // Roll controls (ability buttons + skill/weapon/spell selects) attach to the
   // same message, directly below the embed. The FVTT url is carried with them

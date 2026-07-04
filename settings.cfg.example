@@ -9,12 +9,3 @@ CLIENT_ID=
 # Guild id: if set, slash commands register to this guild (instant).
 # Leave empty to register globally (can take up to ~1 hour to appear).
 GUILD_ID=
-
-# ===== Foundry VTT =====
-# Base URL used to resolve relative actor image paths, e.g. http://localhost:30000/
-FVTT_BASE_URL=
-
-# ===== Assets =====
-# Channel id used to upload avatar images so we can obtain a cdn.discordapp.com link.
-# Used by /fvtt-say to set the webhook avatar. Should be a channel the bot can post in.
-ASSET_CHANNEL_ID=
